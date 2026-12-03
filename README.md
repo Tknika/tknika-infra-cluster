@@ -10,12 +10,17 @@ Inventario de hardware: [inventory.md](inventory.md).
 | --- | --- |
 | Nodo | `proxmox-gpu` (nombre interno `proxmox-gpu.lan`) |
 | Acceso web / API | `https://proxmox-gpu.tknika.nb:8006` |
-| Red | El nombre resuelve a IPv6 (`fd61:2587:eaf9:cea6:3000:2871:6a58:e5d8`). La IPv4 interna `192.168.220.102` no es accesible desde el portátil. |
+| Red | LAN `192.168.220.102/24` en `vmbr0`. Desde fuera se llega por **NetBird** (`wt0`, `100.84.124.98`): `proxmox-gpu.tknika.nb` resuelve a su IPv6 de NetBird (`fd61:…:e5d8`). La LAN no es accesible desde el portátil. |
 | Versión | Proxmox VE 9.3.1, nodo único (sin clúster) |
 | Hardware | 144 CPU, 503 GiB RAM |
 | Almacenamiento | `local` (dir) y `local-zfs` (zfspool), 858 GiB cada uno sobre el mismo pool |
-| Estado inicial (2026-12-03) | Sin VMs ni contenedores |
 | Certificado | Firmado por la CA propia del clúster (*PVE Cluster Manager CA*), válido del 2026-12-01 al 2028-11-30. Sus SAN **no** incluyen `proxmox-gpu.tknika.nb` (ver [Pendiente](#pendiente)). |
+
+## Servicios
+
+| VMID | Nombre | Tipo | IP | Qué es | Docs |
+| --- | --- | --- | --- | --- | --- |
+| 100 | `monitoring` | LXC | `192.168.220.110` | Prometheus + Grafana | [docs/monitoring.md](docs/monitoring.md) |
 
 ## MCP de Proxmox
 
@@ -59,5 +64,7 @@ mcp/proxmox/
 3. Abrir Claude Code en este directorio y aprobar el servidor `proxmox` de `.mcp.json` (o `/mcp` para reconectar).
 
 ## Pendiente
+
+- [ ] **Acceso a Grafana** (`192.168.220.110:3000`) desde fuera de la LAN. De momento, túnel SSH: `ssh -L 3000:192.168.220.110:3000 root@proxmox-gpu.tknika.nb` y abrir `http://localhost:3000`.
 
 - [ ] **SSL**: emitir un certificado para `pveproxy` firmado por la CA del clúster que incluya `proxmox-gpu.tknika.nb` en los SAN, copiar `pve-root-ca.pem` a `mcp/proxmox/`, y pasar a `verify_ssl: true` con `REQUESTS_CA_BUNDLE`. Volver a poner entonces `dev_mode: false`.
