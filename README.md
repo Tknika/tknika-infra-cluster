@@ -22,6 +22,8 @@ Inventario de hardware: [inventory.md](inventory.md).
 | --- | --- | --- | --- | --- | --- |
 | 100 | `monitoring` | LXC | `192.168.220.110` | Prometheus + Grafana | [docs/monitoring.md](docs/monitoring.md) |
 
+GPUs (driver, MIG, asignación a LXC, métricas): [docs/gpus.md](docs/gpus.md).
+
 ## MCP de Proxmox
 
 Servidor [`proxmox-mcp-plus`](https://pypi.org/project/proxmox-mcp-plus/), lanzado con `uvx` por Claude Code (transporte `stdio`).

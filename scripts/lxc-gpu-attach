@@ -1,0 +1,90 @@
+#!/bin/bash
+# Give an LXC container a whole GPU or one MIG instance on proxmox-gpu.
+#
+#   lxc-gpu-attach <vmid> gpu <nvidia-smi index>          whole GPU
+#   lxc-gpu-attach <vmid> mig <nvidia-smi index> <GI ID>  one MIG instance (GI ID from `nvidia-smi mig -lgi`)
+#   lxc-gpu-attach <vmid> none                            remove all NVIDIA devices
+#   lxc-gpu-attach sync                                   re-apply every assignment in /etc/default/gpu-assign
+#
+# Why a script: the nvidia-smi index (stable, PCI order) does not match /dev/nvidiaN, and the driver
+# can number /dev/nvidiaN and the MIG /dev/nvidia-caps/nvidia-capN nodes differently on each boot.
+# Assignments are recorded by nvidia-smi index in /etc/default/gpu-assign, and gpu-mig.service runs
+# `lxc-gpu-attach sync` at boot (before pve-guests) so every container gets this boot's device paths.
+# Replaces any NVIDIA devN entries already in the container config. Restart the container afterwards.
+# Inside the container install the same userspace driver as the host:
+#   cuda-keyring + nvidia-driver-pinning-<host version> + apt install --no-install-recommends nvidia-driver-cuda
+set -euo pipefail
+
+ASSIGN=/etc/default/gpu-assign
+
+usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+
+if [ "${1:-}" = "sync" ]; then
+  [ -f "$ASSIGN" ] || exit 0
+  rc=0
+  while read -r line; do
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    read -r -a a <<< "$line"
+    if ! pct config "${a[0]}" >/dev/null 2>&1; then echo "sync: CT ${a[0]} does not exist, skipped" >&2; continue; fi
+    LXC_GPU_NO_RECORD=1 "$0" "${a[@]}" >/dev/null || { echo "sync: failed for: $line" >&2; rc=1; }
+    echo "sync: $line"
+  done < "$ASSIGN"
+  exit $rc
+fi
+
+[ $# -ge 2 ] || usage
+vmid=$1 mode=$2
+pct config "$vmid" >/dev/null
+
+minor_of() {  # nvidia-smi index -> /dev/nvidiaN minor
+  local bus
+  # nvidia-smi gives 00000000:D4:00.0; /proc uses 0000:d4:00.0
+  bus=$(nvidia-smi -i "$1" --query-gpu=pci.bus_id --format=csv,noheader | tr 'A-F' 'a-f')
+  awk '/Device Minor/ {print $3}' "/proc/driver/nvidia/gpus/${bus: -12}/information"
+}
+cap_minor() { awk '/DeviceFileMinor/ {print $2}' "$1"; }
+
+devs=(/dev/nvidiactl /dev/nvidia-uvm /dev/nvidia-uvm-tools)
+case "$mode" in
+  gpu)
+    [ $# -eq 3 ] || usage
+    [ "$(nvidia-smi -i "$3" --query-gpu=mig.mode.current --format=csv,noheader)" = "Enabled" ] &&
+      { echo "GPU $3 has MIG enabled: attach a MIG instance instead" >&2; exit 1; }
+    devs+=("/dev/nvidia$(minor_of "$3")")
+    ;;
+  mig)
+    [ $# -eq 4 ] || usage
+    m=$(minor_of "$3"); gi=$4
+    capdir=/proc/driver/nvidia/capabilities/gpu$m/mig/gi$gi
+    [ -e "$capdir/access" ] || { echo "No MIG instance GI $gi on GPU $3 (see: nvidia-smi mig -lgi -i $3)" >&2; exit 1; }
+    devs+=("/dev/nvidia$m")
+    for c in "$capdir/access" "$capdir"/ci*/access; do
+      nvidia-modprobe -f "$c"
+      devs+=("/dev/nvidia-caps/nvidia-cap$(cap_minor "$c")")
+    done
+    ;;
+  none) devs=() ;;
+  *) usage ;;
+esac
+
+# Drop existing NVIDIA dev entries, then add the new ones on free devN slots.
+for key in $(pct config "$vmid" | awk -F: '/^dev[0-9]+: \/dev\/nvidia/ {print $1}'); do
+  pct set "$vmid" --delete "$key"
+done
+args=() n=0
+for d in "${devs[@]}"; do
+  while pct config "$vmid" | grep -q "^dev$n:"; do n=$((n+1)); done
+  mode_bits=0666; [[ $d == /dev/nvidia-caps/* ]] && mode_bits=0444
+  args+=("--dev$n" "$d,mode=$mode_bits"); n=$((n+1))
+done
+[ ${#args[@]} -gt 0 ] && pct set "$vmid" "${args[@]}"
+
+# Record the assignment (by nvidia-smi index) so it is re-resolved on every boot.
+if [ -z "${LXC_GPU_NO_RECORD:-}" ]; then
+  touch "$ASSIGN"
+  sed -i "/^$vmid /d" "$ASSIGN"
+  [ "$mode" != none ] && echo "$*" >> "$ASSIGN"
+fi
+
+pct config "$vmid" | grep -E '^dev[0-9]+: /dev/nvidia' || echo "no NVIDIA devices"
+echo "Restart CT $vmid to apply."

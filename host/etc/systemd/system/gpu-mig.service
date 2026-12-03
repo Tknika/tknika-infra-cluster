@@ -1,0 +1,13 @@
+[Unit]
+Description=Apply NVIDIA MIG layout (/etc/default/gpu-mig)
+After=nvidia-persistenced.service
+Requires=nvidia-persistenced.service
+Before=pve-guests.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/gpu-mig-apply
+
+[Install]
+WantedBy=multi-user.target

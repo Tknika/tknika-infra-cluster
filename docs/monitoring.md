@@ -44,16 +44,16 @@ El exporter conecta a `https://192.168.220.102:8006` **verificando SSL**: esa IP
 | --- | --- | --- |
 | `node` | `192.168.220.102:9100` | Host: CPU, RAM, ZFS, discos, red |
 | `pve` | `127.0.0.1:9221` → `192.168.220.102` | Nodo, VMs, LXC y storage vistos por Proxmox |
+| `dcgm` | `192.168.220.102:9400` | GPUs e instancias MIG (dcgm-exporter en el host, ver [gpus.md](gpus.md)) |
 | `prometheus` | `localhost:9090` | El propio Prometheus |
 
 ### Grafana
 
 - Usuario `admin`. La contraseña se generó al instalar; cámbiala en el primer acceso.
 - Datasource `Prometheus` (uid `prometheus`).
-- Carpeta `proxmox-gpu`: **Node Exporter Full** (grafana.com 1860) y **Proxmox via Prometheus** (grafana.com 10347).
+- Carpeta `proxmox-gpu`: **Node Exporter Full** (grafana.com 1860), **Proxmox via Prometheus** (grafana.com 10347), **GPUs · proxmox-gpu** (propio, en `grafana/dashboards/gpus.json`) y **NVIDIA DCGM Exporter Dashboard** (oficial de dcgm-exporter 4.10).
 
 ## Pendiente
 
 - [ ] Acceso a Grafana desde fuera de la LAN (ver README).
-- [ ] Métricas de GPU: `dcgm-exporter` dentro de las VMs que reciban las GPUs.
 - [ ] SMART de los NVMe (`smartctl_exporter`) y alertas (Alertmanager).

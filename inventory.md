@@ -14,10 +14,12 @@
 
 ## GPU
 
-| PCI | Modelo | IOMMU | Asignada a |
-| --- | --- | --- | --- |
-| `d3:00.0` | NVIDIA RTX PRO 6000 Blackwell Server Edition | 107 | — |
-| `d4:00.0` | NVIDIA RTX PRO 6000 Blackwell Server Edition | 108 | — |
+| nvidia-smi | PCI | Modelo | IOMMU | Modo | Asignada a |
+| --- | --- | --- | --- | --- | --- |
+| GPU 0 | `d3:00.0` | NVIDIA RTX PRO 6000 Blackwell Server Edition, 96 GB | 107 | Entera | — |
+| GPU 1 | `d4:00.0` | NVIDIA RTX PRO 6000 Blackwell Server Edition, 96 GB | 108 | MIG 4 × 24 GB | — |
+
+Driver, MIG y cómo asignarlas: [docs/gpus.md](docs/gpus.md).
 
 ## Discos
 
@@ -42,3 +44,4 @@ En Proxmox aparecen como `nic0`–`nic6`. Solo `nic1` está en uso, como puerto 
 | Fecha | Cambio |
 | --- | --- |
 | 2026-12-03 | Inventario inicial |
+| 2026-12-03 | Driver NVIDIA 620.70.10; GPU 1 en MIG 4 × 1g.24gb |

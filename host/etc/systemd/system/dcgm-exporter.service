@@ -1,0 +1,12 @@
+[Unit]
+Description=NVIDIA DCGM exporter (Prometheus)
+After=nvidia-dcgm.service gpu-mig.service
+Requires=nvidia-dcgm.service
+
+[Service]
+ExecStart=/usr/local/bin/dcgm-exporter --remote-hostengine-info localhost:5555 --collectors /etc/dcgm-exporter/counters.csv --address 192.168.220.102:9400 --kubernetes=false --collect-interval 15000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

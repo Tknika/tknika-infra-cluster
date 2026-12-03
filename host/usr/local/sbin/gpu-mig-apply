@@ -1,0 +1,24 @@
+#!/bin/bash
+# Apply the MIG layout from /etc/default/gpu-mig. Idempotent: destroys and recreates instances.
+set -euo pipefail
+. /etc/default/gpu-mig
+while IFS=: read -r gpu profiles; do
+  [ -z "$gpu" ] && continue
+  if [ -z "$profiles" ]; then
+    [ "$(nvidia-smi -i "$gpu" --query-gpu=mig.mode.current --format=csv,noheader)" = "Enabled" ] && nvidia-smi -i "$gpu" -mig 0
+    echo "GPU $gpu: whole GPU (MIG off)"
+    continue
+  fi
+  [ "$(nvidia-smi -i "$gpu" --query-gpu=mig.mode.current --format=csv,noheader)" = "Enabled" ] || nvidia-smi -i "$gpu" -mig 1 >/dev/null
+  nvidia-smi mig -i "$gpu" -dci >/dev/null 2>&1 || true
+  nvidia-smi mig -i "$gpu" -dgi >/dev/null 2>&1 || true
+  nvidia-smi mig -i "$gpu" -cgi "$profiles" -C >/dev/null
+  echo "GPU $gpu: MIG $profiles"
+done <<< "$MIG_LAYOUT"
+# Create /dev/nvidia-caps nodes for every MIG GPU/compute instance (needed to pass them to LXC)
+for cap in /proc/driver/nvidia/capabilities/gpu*/mig/gi*/access /proc/driver/nvidia/capabilities/gpu*/mig/gi*/ci*/access; do
+  [ -e "$cap" ] && nvidia-modprobe -f "$cap"
+done
+nvidia-smi -L
+# Re-resolve GPU/MIG device paths of every LXC assignment for this boot
+[ -x /usr/local/sbin/lxc-gpu-attach ] && /usr/local/sbin/lxc-gpu-attach sync

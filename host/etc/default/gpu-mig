@@ -1,0 +1,7 @@
+# MIG layout applied at boot by gpu-mig.service.
+# One line per GPU index: GPU=<index> PROFILES=<comma-separated profiles> (empty = MIG off, whole GPU)
+# Profiles on RTX PRO 6000 Blackwell: 1g.24gb (x4), 2g.48gb (x2), 4g.96gb (x1), +gfx variants.
+MIG_LAYOUT="
+0:
+1:1g.24gb,1g.24gb,1g.24gb,1g.24gb
+"
