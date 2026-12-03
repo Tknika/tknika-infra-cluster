@@ -1,20 +1,40 @@
 # TKNIKA · infra / cluster
 
-Documentación y configuración del Proxmox **proxmox-gpu** de TKNIKA y de su conexión con Claude Code mediante MCP.
+Documentación y configuración del Proxmox **proxmox-gpu** de TKNIKA: un nodo con 2 × NVIDIA RTX PRO 6000 Blackwell, gestionado también desde Claude Code mediante MCP.
+
+| Documento | Contenido |
+| --- | --- |
+| [inventory.md](inventory.md) | Hardware: CPU, RAM, GPUs, discos, red |
+| [docs/gpus.md](docs/gpus.md) | Driver NVIDIA, MIG, dar GPUs a LXC, métricas de GPU |
+| [docs/monitoring.md](docs/monitoring.md) | LXC `monitoring`: Prometheus + Grafana |
+| [host/](host/README.md) | Copia de los archivos de configuración añadidos al host |
 
 ## Proxmox
 
-Inventario de hardware: [inventory.md](inventory.md).
-
 | Elemento | Valor |
 | --- | --- |
-| Nodo | `proxmox-gpu` (nombre interno `proxmox-gpu.lan`) |
-| Acceso web / API | `https://proxmox-gpu.tknika.nb:8006` |
-| Red | LAN `192.168.220.102/24` en `vmbr0`. Desde fuera se llega por **NetBird** (`wt0`, `100.84.124.98`): `proxmox-gpu.tknika.nb` resuelve a su IPv6 de NetBird (`fd61:…:e5d8`). La LAN no es accesible desde el portátil. |
-| Versión | Proxmox VE 9.3.1, nodo único (sin clúster) |
-| Hardware | 144 CPU, 503 GiB RAM |
-| Almacenamiento | `local` (dir) y `local-zfs` (zfspool), 858 GiB cada uno sobre el mismo pool |
-| Certificado | Firmado por la CA propia del clúster (*PVE Cluster Manager CA*), válido del 2026-12-01 al 2028-11-30. Sus SAN **no** incluyen `proxmox-gpu.tknika.nb` (ver [Pendiente](#pendiente)). |
+| Nodo | `proxmox-gpu` (nombre interno `proxmox-gpu.lan`), nodo único sin clúster |
+| Versión | Proxmox VE 9.3.1, kernel `7.0.14-31-pve`, UEFI |
+| Hardware | 2 × EPYC 9365 (144 hilos), 503 GiB RAM, 2 × RTX PRO 6000 Blackwell 96 GB |
+| Almacenamiento | `local` (dir) y `local-zfs` (zfspool) sobre `rpool` (espejo de 2 NVMe de 960 GB). Dos NVMe KIOXIA sin usar |
+| Certificado | De la CA propia del clúster, válido hasta 2028-11-30. Sus SAN **no** incluyen `proxmox-gpu.tknika.nb` (ver [Pendiente](#pendiente)) |
+
+## Acceso
+
+| Vía | Detalle |
+| --- | --- |
+| Red | LAN `192.168.220.0/24` en `vmbr0` (host `.102`, gw `.1`). Sin IPv6 en la LAN |
+| NetBird | El host es peer de NetBird (`wt0`, `100.84.124.98`, management `sartu.tknika.eus`). `proxmox-gpu.tknika.nb` resuelve a su IPv6 de NetBird. La LAN **no** es accesible por NetBird (aún no hay ruta) |
+| Web / API | `https://proxmox-gpu.tknika.nb:8006` |
+| SSH | `root@proxmox-gpu.tknika.nb`, con clave |
+| DNS | El host usa el DNS de NetBird (`100.84.124.98`), que no responde desde la LAN: los LXC usan `1.1.1.1` / `9.9.9.9` |
+
+### Usuarios y tokens de Proxmox
+
+| Token | Rol | Para qué | Dónde está el secreto |
+| --- | --- | --- | --- |
+| `root@pam!claude-mcp` | root (sin *privsep*) | MCP de Claude Code | `mcp/proxmox/config.json` (local, no versionado) |
+| `monitoring@pve!exporter` | `PVEAuditor` en `/` (solo lectura) | pve-exporter de Prometheus | `/etc/prometheus-pve-exporter/pve.yml` en el LXC 100 |
 
 ## Servicios
 
@@ -22,7 +42,7 @@ Inventario de hardware: [inventory.md](inventory.md).
 | --- | --- | --- | --- | --- | --- |
 | 100 | `monitoring` | LXC | `192.168.220.110` | Prometheus + Grafana | [docs/monitoring.md](docs/monitoring.md) |
 
-GPUs (driver, MIG, asignación a LXC, métricas): [docs/gpus.md](docs/gpus.md).
+En el host también corren `prometheus-node-exporter` (`:9100`), `nvidia-dcgm`, `dcgm-exporter` (`:9400`) y `gpu-mig.service`. Ver [docs/gpus.md](docs/gpus.md).
 
 ## MCP de Proxmox
 
@@ -30,24 +50,13 @@ Servidor [`proxmox-mcp-plus`](https://pypi.org/project/proxmox-mcp-plus/), lanza
 
 | Elemento | Valor |
 | --- | --- |
-| Ámbito en Claude Code | **Proyecto** (`.mcp.json` en la raíz de este repo). Tiene prioridad sobre el MCP `proxmox` de ámbito usuario (el Proxmox anterior, `192.168.136.238`), así que dentro de este repo `proxmox` es **proxmox-gpu**. |
-| Autenticación | Token de API `root@pam!claude-mcp`, *Privilege Separation* desactivado (mismos permisos que `root@pam`) |
-| TLS | `verify_ssl: false` de forma **provisional**. `proxmox-mcp-plus` se niega a arrancar así salvo con `security.dev_mode: true`, que solo levanta esa comprobación. |
+| Ámbito en Claude Code | **Proyecto** (`.mcp.json` en la raíz de este repo). Tiene prioridad sobre el MCP `proxmox` de ámbito usuario (el Proxmox anterior, `192.168.136.238`), así que dentro de este repo `proxmox` es **proxmox-gpu** |
+| Autenticación | Token `root@pam!claude-mcp` |
+| TLS | `verify_ssl: false` de forma **provisional**. `proxmox-mcp-plus` se niega a arrancar así salvo con `security.dev_mode: true`, que solo levanta esa comprobación |
 | Comandos en VMs | Desactivados (`command_policy.mode: deny_all`) |
 
 ```
 Claude Code ──(stdio)──> uvx proxmox-mcp-plus ──(HTTPS :8006 + token)──> proxmox-gpu.tknika.nb
-```
-
-### Archivos
-
-```
-.mcp.json                        # registro del MCP para este proyecto (se versiona, sin secretos)
-mcp/proxmox/
-├── config.example.json          # plantilla sin secretos (se versiona)
-├── config.json                  # config real con el token (NO se versiona, chmod 600)
-├── proxmox_mcp.log              # log del servidor (generado, no se versiona)
-└── proxmox-jobs.sqlite3*        # estado de jobs asíncronos (generado, no se versiona)
 ```
 
 ### Puesta en marcha
@@ -65,8 +74,31 @@ mcp/proxmox/
    ```
 3. Abrir Claude Code en este directorio y aprobar el servidor `proxmox` de `.mcp.json` (o `/mcp` para reconectar).
 
+## Estructura del repo
+
+```
+.mcp.json                     MCP de Proxmox para este proyecto
+mcp/proxmox/                  config del MCP (config.json con el token: no versionado)
+inventory.md                  inventario de hardware
+docs/                         gpus.md, monitoring.md
+host/                         copia de los archivos de configuración del host
+scripts/lxc-gpu-attach        dar una GPU o instancia MIG a un LXC (instalado en /usr/local/sbin)
+grafana/                      dashboard de GPUs (y el script que lo genera) y dashboard oficial de DCGM
+```
+
+## Registro
+
+| Fecha | Cambio |
+| --- | --- |
+| 2026-12-03 | MCP de Proxmox conectado a proxmox-gpu e inventario de hardware |
+| 2026-12-03 | LXC 100 `monitoring` (Prometheus, pve-exporter, Grafana) y node_exporter en el host |
+| 2026-12-03 | Driver NVIDIA 620.70.10, GPU 1 en MIG 4 × 1g.24gb, `lxc-gpu-attach`, DCGM y dashboard de GPUs. Prueba de carga: ~380 TFLOPS a 600 W |
+
 ## Pendiente
 
-- [ ] **Acceso a Grafana** (`192.168.220.110:3000`) desde fuera de la LAN. De momento, túnel SSH: `ssh -L 3000:192.168.220.110:3000 root@proxmox-gpu.tknika.nb` y abrir `http://localhost:3000`.
-
-- [ ] **SSL**: emitir un certificado para `pveproxy` firmado por la CA del clúster que incluya `proxmox-gpu.tknika.nb` en los SAN, copiar `pve-root-ca.pem` a `mcp/proxmox/`, y pasar a `verify_ssl: true` con `REQUESTS_CA_BUNDLE`. Volver a poner entonces `dev_mode: false`.
+- [ ] **NetBird → LAN**: dar acceso a `192.168.220.0/24` (Grafana en `192.168.220.110:3000` y futuros LXC/VMs). Mientras tanto, túnel SSH: `ssh -L 3000:192.168.220.110:3000 root@proxmox-gpu.tknika.nb` y abrir `http://localhost:3000`.
+- [ ] **SSL**: certificado para `pveproxy` firmado por la CA del clúster que incluya `proxmox-gpu.tknika.nb` en los SAN; copiar `pve-root-ca.pem` a `mcp/proxmox/`, pasar a `verify_ssl: true` con `REQUESTS_CA_BUNDLE` y volver a poner `dev_mode: false`.
+- [ ] **Discos KIOXIA** (1.92 TB y 3.84 TB): darlos de alta como almacenamiento.
+- [ ] **Distribución MIG definitiva** según el uso real (ahora: GPU 0 entera, GPU 1 en 4 × 24 GB).
+- [ ] **Grafana**: cambiar la contraseña de `admin`.
+- [ ] Monitorización: SMART de los NVMe (`smartctl_exporter`) y alertas (Alertmanager).

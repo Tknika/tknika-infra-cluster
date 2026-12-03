@@ -55,5 +55,5 @@ El exporter conecta a `https://192.168.220.102:8006` **verificando SSL**: esa IP
 
 ## Pendiente
 
-- [ ] Acceso a Grafana desde fuera de la LAN (ver README).
+- [ ] Acceso a Grafana desde fuera de la LAN (NetBird, ver README).
 - [ ] SMART de los NVMe (`smartctl_exporter`) y alertas (Alertmanager).
