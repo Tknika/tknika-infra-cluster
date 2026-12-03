@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "proxmox": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["proxmox-mcp-plus"],
+      "env": {
+        "PROXMOX_MCP_CONFIG": "/home/mikel/github/TKNIKA/infra/cluster/mcp/proxmox/config.json"
+      }
+    }
+  }
+}
