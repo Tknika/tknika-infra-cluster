@@ -4,7 +4,7 @@ Documentación y configuración del Proxmox **proxmox-gpu** de TKNIKA y de su co
 
 ## Proxmox
 
-Inventario detallado (hardware, GPUs, discos, red, cargas): [inventory.md](inventory.md).
+Inventario de hardware: [inventory.md](inventory.md).
 
 | Elemento | Valor |
 | --- | --- |
