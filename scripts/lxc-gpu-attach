@@ -1,7 +1,7 @@
 #!/bin/bash
 # Give an LXC container a whole GPU or one MIG instance on proxmox-gpu.
 #
-#   lxc-gpu-attach <vmid> gpu <nvidia-smi index>          whole GPU
+#   lxc-gpu-attach <vmid> gpu <index>[,<index>...]        whole GPU(s), e.g. `gpu 0` or `gpu 0,1`
 #   lxc-gpu-attach <vmid> mig <nvidia-smi index> <GI ID>  one MIG instance (GI ID from `nvidia-smi mig -lgi`)
 #   lxc-gpu-attach <vmid> none                            remove all NVIDIA devices
 #   lxc-gpu-attach sync                                   re-apply every assignment in /etc/default/gpu-assign
@@ -48,9 +48,12 @@ devs=(/dev/nvidiactl /dev/nvidia-uvm /dev/nvidia-uvm-tools)
 case "$mode" in
   gpu)
     [ $# -eq 3 ] || usage
-    [ "$(nvidia-smi -i "$3" --query-gpu=mig.mode.current --format=csv,noheader)" = "Enabled" ] &&
-      { echo "GPU $3 has MIG enabled: attach a MIG instance instead" >&2; exit 1; }
-    devs+=("/dev/nvidia$(minor_of "$3")")
+    IFS=, read -r -a gpus <<< "$3"
+    for g in "${gpus[@]}"; do
+      [ "$(nvidia-smi -i "$g" --query-gpu=mig.mode.current --format=csv,noheader)" = "Enabled" ] &&
+        { echo "GPU $g has MIG enabled: attach a MIG instance instead" >&2; exit 1; }
+      devs+=("/dev/nvidia$(minor_of "$g")")
+    done
     ;;
   mig)
     [ $# -eq 4 ] || usage
