@@ -6,6 +6,7 @@ Documentación y configuración del Proxmox **proxmox-gpu** de TKNIKA: un nodo c
 | --- | --- |
 | [inventory.md](inventory.md) | Hardware: CPU, RAM, GPUs, discos, red |
 | [docs/gpus.md](docs/gpus.md) | Driver NVIDIA, MIG, dar GPUs a LXC, métricas de GPU |
+| [docs/storage.md](docs/storage.md) | Pools ZFS (`rpool`, `data`), velocidades, montar modelos en LXC |
 | [docs/monitoring.md](docs/monitoring.md) | LXC `monitoring`: Prometheus + Grafana |
 | [host/](host/README.md) | Copia de los archivos de configuración añadidos al host |
 
@@ -16,7 +17,7 @@ Documentación y configuración del Proxmox **proxmox-gpu** de TKNIKA: un nodo c
 | Nodo | `proxmox-gpu` (nombre interno `proxmox-gpu.lan`), nodo único sin clúster |
 | Versión | Proxmox VE 9.3.1, kernel `7.0.14-31-pve`, UEFI |
 | Hardware | 2 × EPYC 9365 (144 hilos), 503 GiB RAM, 2 × RTX PRO 6000 Blackwell 96 GB |
-| Almacenamiento | `local` (dir) y `local-zfs` (zfspool) sobre `rpool` (espejo de 2 NVMe de 960 GB). Dos NVMe KIOXIA sin usar |
+| Almacenamiento | `rpool` (espejo 2 × 960 GB): `local` y `local-zfs`. `data` (stripe de los 2 KIOXIA, **5.09 TiB, sin redundancia**, ~12 GB/s de lectura): storage `data` y `/data/models`. Ver [docs/storage.md](docs/storage.md) |
 | Certificado | De la CA propia del clúster, válido hasta 2028-11-30. Sus SAN **no** incluyen `proxmox-gpu.tknika.nb` (ver [Pendiente](#pendiente)) |
 
 ## Acceso
@@ -80,7 +81,7 @@ Claude Code ──(stdio)──> uvx proxmox-mcp-plus ──(HTTPS :8006 + token
 .mcp.json                     MCP de Proxmox para este proyecto
 mcp/proxmox/                  config del MCP (config.json con el token: no versionado)
 inventory.md                  inventario de hardware
-docs/                         gpus.md, monitoring.md
+docs/                         gpus.md, storage.md, monitoring.md
 host/                         copia de los archivos de configuración del host
 scripts/lxc-gpu-attach        dar una GPU o instancia MIG a un LXC (instalado en /usr/local/sbin)
 grafana/                      dashboard de GPUs (y el script que lo genera) y dashboard oficial de DCGM
@@ -93,12 +94,12 @@ grafana/                      dashboard de GPUs (y el script que lo genera) y da
 | 2026-12-03 | MCP de Proxmox conectado a proxmox-gpu e inventario de hardware |
 | 2026-12-03 | LXC 100 `monitoring` (Prometheus, pve-exporter, Grafana) y node_exporter en el host |
 | 2026-12-03 | Driver NVIDIA 620.70.10, GPU 1 en MIG 4 × 1g.24gb, `lxc-gpu-attach`, DCGM y dashboard de GPUs. Prueba de carga: ~380 TFLOPS a 600 W |
+| 2026-12-03 | Pool `data` (2 × KIOXIA en stripe, 5.09 TiB) y storage `data` en Proxmox |
 
 ## Pendiente
 
 - [ ] **NetBird → LAN**: dar acceso a `192.168.220.0/24` (Grafana en `192.168.220.110:3000` y futuros LXC/VMs). Mientras tanto, túnel SSH: `ssh -L 3000:192.168.220.110:3000 root@proxmox-gpu.tknika.nb` y abrir `http://localhost:3000`.
 - [ ] **SSL**: certificado para `pveproxy` firmado por la CA del clúster que incluya `proxmox-gpu.tknika.nb` en los SAN; copiar `pve-root-ca.pem` a `mcp/proxmox/`, pasar a `verify_ssl: true` con `REQUESTS_CA_BUNDLE` y volver a poner `dev_mode: false`.
-- [ ] **Discos KIOXIA** (1.92 TB y 3.84 TB): darlos de alta como almacenamiento.
 - [ ] **Distribución MIG definitiva** según el uso real (ahora: GPU 0 entera, GPU 1 en 4 × 24 GB).
 - [ ] **Grafana**: cambiar la contraseña de `admin`.
 - [ ] Monitorización: SMART de los NVMe (`smartctl_exporter`) y alertas (Alertmanager).

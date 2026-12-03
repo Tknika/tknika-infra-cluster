@@ -27,8 +27,10 @@ Driver, MIG y cómo asignarlas: [docs/gpus.md](docs/gpus.md).
 | --- | --- | --- | --- |
 | `nvme0n1` | Micron MTFDKCC960TGP | 960 GB | Sistema · `rpool` (ZFS espejo) |
 | `nvme1n1` | Micron MTFDKCC960TGP | 960 GB | Sistema · `rpool` (ZFS espejo) |
-| `nvme2n1` | KIOXIA KCD8XPUG1T92 | 1.92 TB | Libre |
-| `nvme3n1` | KIOXIA KCD8XPUG3T84 | 3.84 TB | Libre |
+| `nvme2n1` | KIOXIA KCD8XPUG1T92 | 1.92 TB | Pool `data` (stripe, sin redundancia) |
+| `nvme3n1` | KIOXIA KCD8XPUG3T84 | 3.84 TB | Pool `data` (stripe, sin redundancia) |
+
+Pools y velocidades: [docs/storage.md](docs/storage.md).
 
 ## Red
 
@@ -45,3 +47,4 @@ En Proxmox aparecen como `nic0`–`nic6`. Solo `nic1` está en uso, como puerto 
 | --- | --- |
 | 2026-12-03 | Inventario inicial |
 | 2026-12-03 | Driver NVIDIA 620.70.10; GPU 1 en MIG 4 × 1g.24gb |
+| 2026-12-03 | KIOXIA reformateados a 4 KiB y unidos en el pool `data` (5.09 TiB) |
