@@ -4,6 +4,8 @@
 #   ./run-bench.sh                 all scenarios
 #   ./run-bench.sh gptoss-tp1 ...  only the named scenarios
 #   DRY_RUN=1 ./run-bench.sh       print what would run
+#   WL=chat CONC="1 8" ./run-bench.sh gptoss-tp1   only some workloads / concurrencies
+#   RESULTS=/opt/bench/results/<run> ...           append to an existing run (default: new dir)
 #
 # For each scenario: start `vllm serve`, wait until healthy, warm up, run `vllm bench serve`
 # over every workload x concurrency, stop the server. Results: $RESULTS/<scenario>/*.json
@@ -22,6 +24,11 @@ WORKLOADS=(
   "longctx 8192 1024"
 )
 CONCURRENCY=(1 8 32 128 256)
+# Optional filters
+if [ -n "${WL:-}" ]; then
+  sel=(); for w in "${WORKLOADS[@]}"; do [[ " $WL " == *" ${w%% *} "* ]] && sel+=("$w"); done; WORKLOADS=("${sel[@]}")
+fi
+[ -n "${CONC:-}" ] && read -r -a CONCURRENCY <<< "$CONC"
 num_prompts() { local c=$1; local n=$((c * 4)); [ "$n" -lt 16 ] && n=16; echo "$n"; }
 
 # Scenarios: name | CUDA_VISIBLE_DEVICES | model | extra env | vllm serve args
